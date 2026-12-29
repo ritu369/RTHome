@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mom's Meals MVP</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
+        .fade-in { animation: fadeIn 0.2s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                    <i data-lucide="utensils" class="w-5 h-5"></i>
+                </div>
+                <div class="truncate">
+                    <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight truncate">Mom's Meals MVP</h1>
+                    <p id="connection-badge" class="text-[11px] font-medium text-emerald-600 flex items-center gap-1">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Connecting to Google Sheet...
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+                <button onclick="syncFromSheet()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Sync
+                </button>
+                <button onclick="openSettingsModal()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition shadow-sm">
+                    <i data-lucide="settings" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Sheet URL</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto border-t border-slate-100">
+            <button data-tab="plan" onclick="switchTab('plan')" class="nav-tab flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-700 whitespace-nowrap transition">
+                <i data-lucide="calendar-days" class="w-4 h-4"></i> Plan
+            </button>
+            <button data-tab="audit" onclick="switchTab('audit')" class="nav-tab flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition">
+                <i data-lucide="shopping-cart" class="w-4 h-4"></i> Audit & Shop
+                <span id="badge-shop-count" class="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-indigo-100 text-indigo-800 font-bold">0</span>
+            </button>
+            <button data-tab="prep" onclick="switchTab('prep')" class="nav-tab flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition">
+                <i data-lucide="chef-hat" class="w-4 h-4"></i> Prep
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6">
+
+        <!-- TAB 1: PLAN -->
+        <section id="view-plan" class="fade-in space-y-5">
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="inline-flex bg-slate-100 p-1 rounded-xl">
+                        <button id="toggle-main" onclick="setCycle('Main')" class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition">
+                            Main Cycle (8)
+                        </button>
+                        <button id="toggle-mini" onclick="setCycle('Mini')" class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                            Mini Cycle (6)
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                        <span class="text-xs font-medium text-slate-500">Start:</span>
+                        <input type="date" id="cycle-start-input" onchange="updateCycleStartDate(this.value)" class="bg-transparent text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none">
+                    </div>
+                </div>
+
+                <button onclick="randomizeMomSlots()" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition shadow-sm">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i> Randomize (≥30g Protein)
+                </button>
+            </div>
+
+            <div id="plan-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- Rendered by JS -->
+            </div>
+        </section>
+
+        <!-- TAB 2: AUDIT & SHOP -->
+        <section id="view-audit" class="hidden fade-in space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="inline-flex bg-slate-200/70 p-1 rounded-xl">
+                        <button id="subtab-audit" onclick="setShopStep('audit')" class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition">
+                            1. Audit (At Home)
+                        </button>
+                        <button id="subtab-shop" onclick="setShopStep('shop')" class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                            2. Shop (At Store)
+                        </button>
+                    </div>
+                    <div class="inline-flex bg-slate-200/70 p-1 rounded-xl">
+                        <button id="audit-cycle-main" onclick="setAuditCycle('Main')" class="px-3 py-2 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                            Main
+                        </button>
+                        <button id="audit-cycle-mini" onclick="setAuditCycle('Mini')" class="px-3 py-2 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                            Mini
+                        </button>
+                        <button id="audit-cycle-both" onclick="setAuditCycle('Both')" class="px-3 py-2 text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm transition">
+                            Both
+                        </button>
+                    </div>
+                </div>
+                <p id="audit-cycle-hint" class="text-xs font-medium text-slate-500">Combining ingredients across Main & Mini cycles.</p>
+            </div>
+
+            <!-- Step 1: Audit -->
+            <div id="step-audit" class="space-y-6">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-4 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+                        <h2 class="text-sm font-bold text-slate-900">Active Cycle Recipe Ingredients</h2>
+                        <span class="text-xs text-slate-500">Aggregated by DishID</span>
+                    </div>
+                    <div id="audit-ingredients-list" class="divide-y divide-slate-100"></div>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-4 border-b border-slate-100 bg-slate-50/70">
+                        <h2 class="text-sm font-bold text-slate-900">Pantry Staples (Always Check)</h2>
+                    </div>
+                    <div id="audit-staples-list" class="p-4 grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+                </div>
+            </div>
+
+            <!-- Step 2: Shop -->
+            <div id="step-shop" class="hidden space-y-5">
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex gap-2">
+                    <input id="oneoff-input" type="text" placeholder="Add a one-off item (e.g., Sparkling water)..." class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <button onclick="addOneOffItem()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition">
+                        + Add
+                    </button>
+                </div>
+                <div id="shop-list-container" class="space-y-4"></div>
+            </div>
+        </section>
+
+        <!-- TAB 3: PREP -->
+        <section id="view-prep" class="hidden fade-in space-y-5">
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Prep Timeline</h2>
+                    <p class="text-xs text-slate-500">Tasks tied to your selected meals in the active cycle</p>
+                </div>
+                <span id="prep-total-mins" class="px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold">0 min total</span>
+            </div>
+            <div id="prep-container" class="space-y-4"></div>
+        </section>
+    </main>
+
+    <!-- API Settings Modal -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-lg font-bold text-slate-900">Google Sheet Web App URL</h3>
+                <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">
+                Connected to your deployed Apps Script Web App for <strong>Household Meal and Chore Manager</strong> (`MealID → DishID → Ingredients`).
+            </p>
+            <input id="api-url-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeSettingsModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Cancel</button>
+                <button onclick="saveApiUrl()" class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl">Save & Sync</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg"></div>
+
+    <script>
+        // ============================================================
+        // CONFIG & STATE
+        // ============================================================
+        const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbymM9zwCwxyPJHfnvxnB4xS7d7b682Z_Sc-GroakilaQKKfIy3-bNY0uZjzIjsY2Og/exec';
+        const MIN_MEAL_PROTEIN = 30;
+
+        let apiUrl = localStorage.getItem('momMealsApiUrl') || DEFAULT_API_URL;
+        let activeCycle = 'Main';
+        let auditCycleScope = 'Both';
+        let cycleStartDate = '2026-12-28';
+        let ingredientAuditStatus = {};
+        let checkedShopItems = new Set();
+        let oneOffItems = [];
+
+        const SLOT_DEFINITIONS = {
+            Main: [
+                { WeekNum: 1, DayOfWeek: 'Mon', dayOffset: 0, Category: 'Breakfast' },
+                { WeekNum: 1, DayOfWeek: 'Mon', dayOffset: 0, Category: 'Dinner' },
+                { WeekNum: 1, DayOfWeek: 'Tue', dayOffset: 1, Category: 'Breakfast' },
+                { WeekNum: 1, DayOfWeek: 'Tue', dayOffset: 1, Category: 'Dinner' },
+                { WeekNum: 1, DayOfWeek: 'Wed', dayOffset: 2, Category: 'Breakfast' },
+                { WeekNum: 1, DayOfWeek: 'Wed', dayOffset: 2, Category: 'Dinner' },
+                { WeekNum: 1, DayOfWeek: 'Thu', dayOffset: 3, Category: 'Breakfast' },
+                { WeekNum: 1, DayOfWeek: 'Thu', dayOffset: 3, Category: 'Dinner' }
+            ],
+            Mini: [
+                { WeekNum: 2, DayOfWeek: 'Mon', dayOffset: 7, Category: 'Breakfast' },
+                { WeekNum: 2, DayOfWeek: 'Mon', dayOffset: 7, Category: 'Dinner' },
+                { WeekNum: 2, DayOfWeek: 'Tue', dayOffset: 8, Category: 'Breakfast' },
+                { WeekNum: 2, DayOfWeek: 'Tue', dayOffset: 8, Category: 'Dinner' },
+                { WeekNum: 2, DayOfWeek: 'Wed', dayOffset: 9, Category: 'Breakfast' },
+                { WeekNum: 2, DayOfWeek: 'Wed', dayOffset: 9, Category: 'Dinner' }
+            ]
+        };
+
+        // Structured DB populated from Google Sheet (MealID -> DishID -> Ingredients)
+        const db = {
+            Meals: [],
+            Dishes: [],
+            Ingredients: [],
+            PrepTasks: [],
+            MealPlan: [],
+            PantryStaples: []
+        };
+
+        // ============================================================
+        // NAVIGATION & DATE HELPERS
+        // ============================================================
+        function switchTab(tab) {
+            ['plan', 'audit', 'prep'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+            });
+            document.querySelectorAll('.nav-tab').forEach(btn => {
+                const active = btn.dataset.tab === tab;
+                btn.classList.toggle('border-indigo-600', active);
+                btn.classList.toggle('text-indigo-700', active);
+                btn.classList.toggle('border-transparent', !active);
+                btn.classList.toggle('text-slate-500', !active);
+            });
+            if (tab === 'plan') renderPlan();
+            if (tab === 'audit') renderAuditAndShop();
+            if (tab === 'prep') renderPrep();
+            lucide.createIcons();
+        }
+
+        function setCycle(cycle) {
+            activeCycle = cycle;
+            const mainBtn = document.getElementById('toggle-main');
+            const miniBtn = document.getElementById('toggle-mini');
+            mainBtn.className = cycle === 'Main'
+                ? 'px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition'
+                : 'px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
+            miniBtn.className = cycle === 'Mini'
+                ? 'px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition'
+                : 'px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
+            renderPlan();
+            renderAuditAndShop();
+            renderPrep();
+        }
+
+        function setShopStep(step) {
+            document.getElementById('step-audit').classList.toggle('hidden', step !== 'audit');
+            document.getElementById('step-shop').classList.toggle('hidden', step !== 'shop');
+            document.getElementById('subtab-audit').className = step === 'audit'
+                ? 'px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition'
+                : 'px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
+            document.getElementById('subtab-shop').className = step === 'shop'
+                ? 'px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition'
+                : 'px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
+        }
+
+        function setAuditCycle(scope) {
+            auditCycleScope = scope;
+            ['Main', 'Mini', 'Both'].forEach(s => {
+                const btn = document.getElementById(`audit-cycle-${s.toLowerCase()}`);
+                if (!btn) return;
+                btn.className = scope === s
+                    ? 'px-3 py-2 text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm transition'
+                    : 'px-3 py-2 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition';
+            });
+            const hint = document.getElementById('audit-cycle-hint');
+            if (hint) {
+                hint.textContent = scope === 'Both'
+                    ? 'Combining ingredients across Main & Mini cycles.'
+                    : `Showing ingredients for the ${scope} Cycle.`;
+            }
+            renderAuditAndShop();
+        }
+
+        function updateCycleStartDate(val) {
+            cycleStartDate = val;
+            renderPlan();
+        }
+
+        function formatDateOffset(offsetDays) {
+            if (!cycleStartDate) return '';
+            const [y, m, d] = cycleStartDate.split('-').map(Number);
+            const dt = new Date(y, m - 1, d + offsetDays);
+            return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        }
+
+        // ============================================================
+        // DATA MODEL HELPERS: MealID -> DishID -> Ingredients
+        // ============================================================
+        function getDishesForMealId(mealId) {
+            if (!mealId) return [];
+            return db.Dishes.filter(d => String(d.MealID) === String(mealId));
+        }
+
+        function getMealProtein(mealId) {
+            const dishes = getDishesForMealId(mealId);
+            const sum = dishes.reduce((acc, d) => acc + Number(d.ProteinGrams || 0), 0);
+            return sum;
+        }
+
+        function getMomEligibleMeals(category) {
+            return db.Meals
+                .filter(m => m.Active !== false && m.Category === category && (m.Audience === 'Mom' || m.Audience === 'Both'))
+                .map(m => ({
+                    MealID: m.MealID,
+                    MealName: m.MealName,
+                    ProteinGrams: getMealProtein(m.MealID),
+                    Dishes: getDishesForMealId(m.MealID)
+                }));
+        }
+
+        // ============================================================
+        // RENDER TAB 1: PLAN
+        // ============================================================
+        function renderPlan() {
+            const grid = document.getElementById('plan-grid');
+            const defs = SLOT_DEFINITIONS[activeCycle];
+
+            const daysMap = new Map();
+            defs.forEach(s => {
+                if (!daysMap.has(s.DayOfWeek)) daysMap.set(s.DayOfWeek, { dayOffset: s.dayOffset, WeekNum: s.WeekNum, slots: [] });
+                daysMap.get(s.DayOfWeek).slots.push(s);
+            });
+
+            grid.innerHTML = '';
+            daysMap.forEach((info, day) => {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3';
+
+                const header = `
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold">W${info.WeekNum}</span>
+                            <h3 class="text-sm font-bold text-slate-900">${day}</h3>
+                        </div>
+                        <span class="text-xs font-medium text-slate-400">${formatDateOffset(info.dayOffset)}</span>
+                    </div>
+                `;
+
+                const slotsHtml = info.slots.map(s => {
+                    const planRow = db.MealPlan.find(p =>
+                        p.CycleType === activeCycle &&
+                        Number(p.WeekNum) === s.WeekNum &&
+                        p.DayOfWeek === s.DayOfWeek &&
+                        p.Category === s.Category &&
+                        p.Audience === 'Mom'
+                    );
+                    const selectedId = planRow ? planRow.MealID : '';
+                    const eligible = getMomEligibleMeals(s.Category);
+                    const selectedMeal = eligible.find(m => String(m.MealID) === String(selectedId));
+                    const dishes = selectedMeal ? selectedMeal.Dishes : [];
+
+                    const options = eligible.map(m =>
+                        `<option value="${m.MealID}" ${String(m.MealID) === String(selectedId) ? 'selected' : ''}>${m.MealName} (${m.ProteinGrams}g)</option>`
+                    ).join('');
+
+                    const dishesHtml = dishes.length
+                        ? `<div class="flex flex-wrap gap-1 pt-0.5">${dishes.map(d => `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-medium">${d.DishName} (${d.ProteinGrams}g)</span>`).join('')}</div>`
+                        : '';
+
+                    return `
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">${s.Category}</span>
+                                ${selectedMeal ? `<span class="text-[11px] font-semibold ${selectedMeal.ProteinGrams >= MIN_MEAL_PROTEIN ? 'text-emerald-600' : 'text-amber-600'}">${selectedMeal.ProteinGrams}g protein</span>` : ''}
+                            </div>
+                            <select onchange="updateSlot('${activeCycle}', ${s.WeekNum}, '${s.DayOfWeek}', '${s.Category}', this.value)"
+                                class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="">— Select Meal —</option>
+                                ${options}
+                            </select>
+                            ${dishesHtml}
+                        </div>
+                    `;
+                }).join('');
+
+                card.innerHTML = header + slotsHtml;
+                grid.appendChild(card);
+            });
+            lucide.createIcons();
+        }
+
+        function updateSlot(cycle, weekNum, day, category, mealId) {
+            let row = db.MealPlan.find(p =>
+                p.CycleType === cycle && Number(p.WeekNum) === weekNum && p.DayOfWeek === day && p.Category === category && p.Audience === 'Mom'
+            );
+            if (row) {
+                row.MealID = mealId;
+            } else {
+                db.MealPlan.push({ CycleType: cycle, WeekNum: weekNum, DayOfWeek: day, Audience: 'Mom', Category: category, MealID: mealId, Servings: 1 });
+            }
+            renderPlan();
+            updateShopBadge();
+            postToSheet({ action: 'saveMealPlan', row: { CycleType: cycle, WeekNum: weekNum, DayOfWeek: day, Audience: 'Mom', Category: category, MealID: mealId, Servings: 1 } });
+        }
+
+        function randomizeMomSlots() {
+            const defs = SLOT_DEFINITIONS[activeCycle];
+            let assigned = 0;
+            defs.forEach(s => {
+                const pool = getMomEligibleMeals(s.Category).filter(m => Number(m.ProteinGrams) >= MIN_MEAL_PROTEIN);
+                if (!pool.length) return;
+                const pick = pool[Math.floor(Math.random() * pool.length)];
+                let row = db.MealPlan.find(p =>
+                    p.CycleType === activeCycle && Number(p.WeekNum) === s.WeekNum && p.DayOfWeek === s.DayOfWeek && p.Category === s.Category && p.Audience === 'Mom'
+                );
+                if (row) row.MealID = pick.MealID;
+                else db.MealPlan.push({ CycleType: activeCycle, WeekNum: s.WeekNum, DayOfWeek: s.DayOfWeek, Audience: 'Mom', Category: s.Category, MealID: pick.MealID, Servings: 1 });
+                assigned++;
+            });
+            renderPlan();
+            updateShopBadge();
+            showToast(assigned ? `Randomized ${activeCycle} Cycle (≥${MIN_MEAL_PROTEIN}g protein/meal)` : `No meals found with ≥${MIN_MEAL_PROTEIN}g protein.`);
+        }
+
+        // ============================================================
+        // RENDER TAB 2: AUDIT & SHOP
+        // ============================================================
+        function getActiveMealIds(scope = activeCycle) {
+            return db.MealPlan
+                .filter(p => (scope === 'Both' || p.CycleType === scope) && p.Audience === 'Mom' && p.MealID)
+                .map(p => p.MealID);
+        }
+
+        function getAggregatedIngredients() {
+            const mealIds = getActiveMealIds(auditCycleScope);
+            const map = {};
+            mealIds.forEach(mealId => {
+                const dishes = getDishesForMealId(mealId);
+                const dishIds = dishes.map(d => String(d.DishID));
+                const matching = db.Ingredients.filter(i => i.DishID && dishIds.includes(String(i.DishID)));
+                matching.forEach(ing => {
+                    const key = `${ing.ItemName}__${ing.Unit}__${ing.StoreSection}`;
+                    if (!map[key]) {
+                        map[key] = { key, ItemName: ing.ItemName, Quantity: 0, Unit: ing.Unit, StoreSection: ing.StoreSection };
+                    }
+                    map[key].Quantity += Number(ing.Quantity || 0);
+                });
+            });
+            return Object.values(map);
+        }
+
+        function getShoppingListItems() {
+            const items = [];
+            getAggregatedIngredients().forEach(ing => {
+                const status = ingredientAuditStatus[ing.key] || 'buy';
+                if (status === 'buy') items.push({ ...ing, source: 'Recipe' });
+            });
+            db.PantryStaples.filter(s => s.AlwaysCheck && !s.InStock).forEach(s => {
+                items.push({ key: `staple_${s.StapleID}`, ItemName: s.ItemName, Quantity: 1, Unit: s.DefaultUnit, StoreSection: s.StoreSection, source: 'Staple' });
+            });
+            oneOffItems.forEach((o, idx) => {
+                items.push({ key: `oneoff_${idx}`, ItemName: o, Quantity: 1, Unit: '', StoreSection: 'One-Off', source: 'One-Off' });
+            });
+            return items;
+        }
+
+        function updateShopBadge() {
+            document.getElementById('badge-shop-count').textContent = getShoppingListItems().length;
+        }
+
+        function renderAuditAndShop() {
+            const ingList = document.getElementById('audit-ingredients-list');
+            const agg = getAggregatedIngredients();
+            ingList.innerHTML = agg.length ? agg.map(ing => {
+                const status = ingredientAuditStatus[ing.key] || 'buy';
+                return `
+                    <div class="px-5 py-3 flex items-center justify-between gap-3">
+                        <div>
+                            <p class="text-sm font-semibold text-slate-800">${ing.ItemName}</p>
+                            <p class="text-xs text-slate-500">${ing.Quantity} ${ing.Unit} · ${ing.StoreSection}</p>
+                        </div>
+                        <button onclick="toggleIngredientAudit('${ing.key}')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${status === 'have' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                            ${status === 'have' ? 'Have it' : 'Buy it'}
+                        </button>
+                    </div>
+                `;
+            }).join('') : `<p class="p-5 text-sm text-slate-500">No ingredients yet — select meals in the Plan tab (or click Randomize).</p>`;
+
+            const staplesEl = document.getElementById('audit-staples-list');
+            const locations = ['Fridge', 'Freezer', 'Pantry'];
+            staplesEl.innerHTML = locations.map(loc => {
+                const list = db.PantryStaples.filter(s => s.AlwaysCheck && s.Location === loc);
+                return `
+                    <div class="bg-slate-50 rounded-xl p-3 space-y-2">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">${loc}</h3>
+                        ${list.length ? list.map(s => `
+                            <div class="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-slate-200/70">
+                                <span class="text-xs font-semibold text-slate-800">${s.ItemName}</span>
+                                <button onclick="toggleStaple('${s.StapleID}')" class="px-2 py-1 rounded text-[11px] font-bold ${s.InStock ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                                    ${s.InStock ? 'In Stock' : 'Low / Out'}
+                                </button>
+                            </div>
+                        `).join('') : `<p class="text-xs text-slate-400">None</p>`}
+                    </div>
+                `;
+            }).join('');
+
+            const shopContainer = document.getElementById('shop-list-container');
+            const shopItems = getShoppingListItems();
+            const grouped = {};
+            shopItems.forEach(item => {
+                const sec = item.StoreSection || 'Other';
+                if (!grouped[sec]) grouped[sec] = [];
+                grouped[sec].push(item);
+            });
+
+            shopContainer.innerHTML = Object.keys(grouped).length ? Object.keys(grouped).map(sec => `
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-3 bg-slate-50/70 border-b border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-600">${sec}</div>
+                    <div class="divide-y divide-slate-100">
+                        ${grouped[sec].map(item => {
+                            const done = checkedShopItems.has(item.key);
+                            return `
+                                <label class="px-5 py-3 flex items-center gap-3 cursor-pointer hover:bg-slate-50">
+                                    <input type="checkbox" ${done ? 'checked' : ''} onchange="toggleShopCheck('${item.key}')" class="w-4 h-4 rounded text-indigo-600">
+                                    <div class="flex-1 ${done ? 'line-through text-slate-400' : 'text-slate-800'}">
+                                        <span class="text-sm font-semibold">${item.ItemName}</span>
+                                        ${item.Unit ? `<span class="text-xs text-slate-500 ml-1">(${item.Quantity} ${item.Unit})</span>` : ''}
+                                    </div>
+                                </label>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `).join('') : `<div class="bg-white p-8 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">Your shopping list is empty!</div>`;
+
+            updateShopBadge();
+        }
+
+        function toggleIngredientAudit(key) {
+            const cur = ingredientAuditStatus[key] || 'buy';
+            ingredientAuditStatus[key] = cur === 'buy' ? 'have' : 'buy';
+            renderAuditAndShop();
+        }
+
+        function toggleStaple(stapleId) {
+            const s = db.PantryStaples.find(x => String(x.StapleID) === String(stapleId));
+            if (!s) return;
+            s.InStock = !s.InStock;
+            renderAuditAndShop();
+            postToSheet({ action: 'toggleStaple', StapleID: stapleId, InStock: s.InStock });
+        }
+
+        function toggleShopCheck(key) {
+            if (checkedShopItems.has(key)) checkedShopItems.delete(key);
+            else checkedShopItems.add(key);
+            renderAuditAndShop();
+        }
+
+        function addOneOffItem() {
+            const input = document.getElementById('oneoff-input');
+            const val = input.value.trim();
+            if (!val) return;
+            oneOffItems.push(val);
+            input.value = '';
+            renderAuditAndShop();
+        }
+
+        // ============================================================
+        // RENDER TAB 3: PREP
+        // ============================================================
+        function renderPrep() {
+            const uniqueIds = [...new Set(getActiveMealIds())];
+            const tasks = db.PrepTasks.filter(t => uniqueIds.includes(t.MealID));
+            const totalMins = tasks.reduce((sum, t) => sum + Number(t.EstMinutes || 0), 0);
+            document.getElementById('prep-total-mins').textContent = `${totalMins} min total`;
+
+            const windows = ['Night Before', 'Prep Day', 'Day Of'];
+            const container = document.getElementById('prep-container');
+            container.innerHTML = windows.map(w => {
+                const list = tasks.filter(t => t.TimingWindow === w);
+                if (!list.length) return '';
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="px-5 py-3 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between">
+                            <h3 class="text-sm font-bold text-slate-900">${w}</h3>
+                            <span class="text-xs font-semibold text-slate-500">${list.reduce((s, t) => s + Number(t.EstMinutes || 0), 0)} min</span>
+                        </div>
+                        <div class="divide-y divide-slate-100">
+                            ${list.map(t => {
+                                const meal = db.Meals.find(m => String(m.MealID) === String(t.MealID));
+                                return `
+                                    <div class="px-5 py-3.5 flex items-center justify-between gap-3">
+                                        <div>
+                                            <p class="text-sm font-semibold text-slate-800">${t.TaskName}</p>
+                                            ${meal ? `<span class="inline-block mt-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold">${meal.MealName}</span>` : ''}
+                                        </div>
+                                        <span class="text-xs font-bold text-slate-500">${t.EstMinutes}m</span>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('') || `<div class="bg-white p-8 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">No advance prep tasks needed for the active cycle!</div>`;
+        }
+
+        // ============================================================
+        // GOOGLE APPS SCRIPT SYNC
+        // ============================================================
+        function openSettingsModal() {
+            document.getElementById('api-url-input').value = apiUrl;
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        function saveApiUrl() {
+            apiUrl = document.getElementById('api-url-input').value.trim();
+            localStorage.setItem('momMealsApiUrl', apiUrl);
+            closeSettingsModal();
+            if (apiUrl) syncFromSheet();
+        }
+
+        function setBadge(ok, text) {
+            const badge = document.getElementById('connection-badge');
+            badge.className = `text-[11px] font-medium flex items-center gap-1 ${ok ? 'text-emerald-600' : 'text-amber-600'}`;
+            badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${ok ? 'bg-emerald-500' : 'bg-amber-500'}"></span> ${text}`;
+        }
+
+        async function syncFromSheet() {
+            if (!apiUrl) {
+                setBadge(false, 'No Sheet URL configured');
+                return;
+            }
+            setBadge(true, 'Syncing from Google Sheet...');
+            try {
+                const sep = apiUrl.includes('?') ? '&' : '?';
+                const res = await fetch(`${apiUrl}${sep}t=${Date.now()}`, { cache: 'no-store' });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const raw = await res.json();
+                const data = (raw && typeof raw === 'object' && raw.data && typeof raw.data === 'object') ? raw.data : raw;
+
+                const getTab = (name) => {
+                    if (!data || typeof data !== 'object') return [];
+                    const key = Object.keys(data).find(k => k.toLowerCase() === name.toLowerCase());
+                    return key && Array.isArray(data[key]) ? data[key] : [];
+                };
+                const toBool = v => v === true || String(v).toUpperCase() === 'TRUE';
+
+                db.Meals = getTab('Meals').map(m => ({
+                    ...m,
+                    Active: m.Active === undefined ? true : toBool(m.Active)
+                }));
+                db.Dishes = getTab('Dishes').map(d => ({
+                    ...d,
+                    ProteinGrams: Number(d.ProteinGrams || 0),
+                    PrepTimeMin: Number(d.PrepTimeMin || 0)
+                }));
+                db.Ingredients = getTab('Ingredients').map(i => ({
+                    ...i,
+                    Quantity: Number(i.Quantity || 0)
+                }));
+                db.PrepTasks = getTab('PrepTasks').map(t => ({
+                    ...t,
+                    EstMinutes: Number(t.EstMinutes || 0)
+                }));
+                db.PantryStaples = getTab('PantryStaples').map(s => ({
+                    ...s,
+                    AlwaysCheck: toBool(s.AlwaysCheck),
+                    InStock: toBool(s.InStock)
+                }));
+                db.MealPlan = getTab('MealPlan').map(p => ({
+                    ...p,
+                    WeekNum: Number(p.WeekNum || 1),
+                    Servings: Number(p.Servings || 1)
+                }));
+
+                setBadge(true, `Connected · ${db.Meals.length} meals, ${db.Dishes.length} dishes`);
+                renderPlan();
+                renderAuditAndShop();
+                renderPrep();
+                updateShopBadge();
+                showToast(`Synced ${db.Meals.length} meals & ${db.Dishes.length} dishes!`);
+            } catch (err) {
+                console.error('Sync error:', err);
+                setBadge(false, `Sync failed: ${err.message}`);
+                showToast(`Sync failed: ${err.message}`);
+            }
+        }
+
+        async function postToSheet(payload) {
+            if (!apiUrl) return;
+            try {
+                await fetch(apiUrl, {
+                    method: 'POST',
+                    body: JSON.stringify(payload)
+                });
+            } catch (err) {
+                showToast('Could not save to Sheet.');
+            }
+        }
+
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            setTimeout(() => el.classList.add('hidden'), 2800);
+        }
+
+        // Init
+        window.onload = function () {
+            document.getElementById('cycle-start-input').value = cycleStartDate;
+            renderPlan();
+            updateShopBadge();
+            syncFromSheet();
+            lucide.createIcons();
+        };
+    </script>
+</body>
+</html>
